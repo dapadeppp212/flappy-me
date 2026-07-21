@@ -1,8 +1,44 @@
 const canvas = document.getElementById("game");
 const ctx = canvas.getContext("2d");
 
-canvas.width = 450;
-canvas.height = 700;
+const GAME_WIDTH = 450;
+const GAME_HEIGHT = 700;
+
+canvas.width = GAME_WIDTH;
+canvas.height = GAME_HEIGHT;
+
+function flap(){
+
+    if(gameOver){
+
+        restartGame();
+        return;
+
+    }
+
+    player.velocity = player.jump;
+
+}
+
+document.addEventListener("keydown",(e)=>{
+
+    if(e.code==="Space"){
+
+        flap();
+
+    }
+
+});
+
+canvas.addEventListener("click",flap);
+
+canvas.addEventListener("touchstart",(e)=>{
+
+    e.preventDefault();
+
+    flap();
+
+});
 
 const playerImage = new Image();
 
@@ -80,6 +116,17 @@ function gameLoop(){
         draw();
 
         drawGameOver();
+        ctx.font="24px Arial";
+
+        ctx.fillText(
+
+        "Press SPACE to Restart",
+
+        canvas.width/2,
+
+        canvas.height/2 + 60
+
+);
 
         return;
 
@@ -132,17 +179,54 @@ function updatePlayer() {
 }
 
 
+function flap(){
+
+    if(gameOver){
+
+        restartGame();
+        return;
+
+    }
+
+    player.velocity = player.jump;
+
+}
+
+// Keyboard (PC)
 document.addEventListener("keydown",function(e){
 
-    if(e.code=="Space"){
+    if(e.code==="Space"){
 
-        player.velocity = player.jump;
+        flap();
 
     }
 
 });
 
+// Klik mouse (PC)
 canvas.addEventListener("click",function(){
+
+    flap();
+
+});
+
+// Tap layar (HP)
+canvas.addEventListener("touchstart",function(e){
+
+    e.preventDefault();
+
+    flap();
+
+});
+
+canvas.addEventListener("click",function(){
+
+    if(gameOver){
+
+        restartGame();
+        return;
+
+    }
 
     player.velocity = player.jump;
 
@@ -319,5 +403,22 @@ function drawScore(){
         60
 
     );
+
+}
+
+function restartGame(){
+
+    player.y = 250;
+    player.velocity = 0;
+
+    pipes.length = 0;
+
+    score = 0;
+
+    pipeTimer = 0;
+
+    gameOver = false;
+
+    requestAnimationFrame(gameLoop);
 
 }
