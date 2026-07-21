@@ -22,20 +22,251 @@ let gameState = STATE.MENU;
 let countdownTimer = 3;
 let countdownInterval = null;
 
+// ========= STATISTIK PEMAIN (LOCALSTORAGE) =========
+let totalJumps = Number(localStorage.getItem("totalJumps")) || 0;
+let totalPipesCleared = Number(localStorage.getItem("totalPipesCleared")) || 0;
+let totalGamesPlayed = Number(localStorage.getItem("totalGamesPlayed")) || 0;
+
+function incrementStat(key) {
+    if (key === "jumps") {
+        totalJumps++;
+        localStorage.setItem("totalJumps", totalJumps);
+    } else if (key === "pipes") {
+        totalPipesCleared++;
+        localStorage.setItem("totalPipesCleared", totalPipesCleared);
+    } else if (key === "games") {
+        totalGamesPlayed++;
+        localStorage.setItem("totalGamesPlayed", totalGamesPlayed);
+    }
+}
+
+// ========= COMBO TEXT SYSTEM =========
+const comboTexts = [];
+let comboStreak = 0;
+
+function createComboText(x, y, text, color = "#FFD700") {
+    comboTexts.push({
+        x: x,
+        y: y,
+        text: text,
+        color: color,
+        alpha: 1,
+        scale: 1.2
+    });
+}
+
+function updateComboTexts() {
+    for (let i = comboTexts.length - 1; i >= 0; i--) {
+        const ct = comboTexts[i];
+        ct.y -= 1.2;
+        ct.alpha -= 0.025;
+        if (ct.scale > 1) ct.scale -= 0.02;
+
+        if (ct.alpha <= 0) {
+            comboTexts.splice(i, 1);
+        }
+    }
+}
+
+function drawComboTexts() {
+    for (const ct of comboTexts) {
+        ctx.save();
+        ctx.globalAlpha = ct.alpha;
+        ctx.fillStyle = ct.color;
+        ctx.strokeStyle = "black";
+        ctx.lineWidth = 4;
+        ctx.textAlign = "center";
+        ctx.font = `bold ${Math.round(22 * ct.scale)}px Arial`;
+
+        ctx.strokeText(ct.text, ct.x, ct.y);
+        ctx.fillText(ct.text, ct.x, ct.y);
+        ctx.restore();
+    }
+}
+
+// ========= COLOR LERP (TRANSISI MULUS) =========
+function hexToRgb(hex) {
+    const bigint = parseInt(hex.replace("#", ""), 16);
+    return {
+        r: (bigint >> 16) & 255,
+        g: (bigint >> 8) & 255,
+        b: bigint & 255
+    };
+}
+
+function lerpColor(color1Hex, color2Hex, factor) {
+    const c1 = hexToRgb(color1Hex);
+    const c2 = hexToRgb(color2Hex);
+
+    const r = Math.round(c1.r + (c2.r - c1.r) * factor);
+    const g = Math.round(c1.g + (c2.g - c1.g) * factor);
+    const b = Math.round(c1.b + (c2.b - c1.b) * factor);
+
+    return `rgb(${r}, ${g}, ${b})`;
+}
+
+// ========= BACKGROUND & DAY/NIGHT CYCLE =========
+const clouds = [
+    { x: 50,  y: 80,  speed: 0.5, scale: 0.8 },
+    { x: 220, y: 140, speed: 0.3, scale: 1.2 },
+    { x: 380, y: 60,  speed: 0.4, scale: 0.6 }
+];
+
+const stars = [];
+for (let i = 0; i < 30; i++) {
+    stars.push({
+        x: Math.random() * GAME_WIDTH,
+        y: Math.random() * 300,
+        radius: Math.random() * 1.5 + 0.5
+    });
+}
+
+function updateClouds() {
+    for (const cloud of clouds) {
+        cloud.x -= cloud.speed;
+        if (cloud.x < -100) {
+            cloud.x = GAME_WIDTH + 50;
+            cloud.y = Math.random() * 150 + 50;
+        }
+    }
+}
+
+function drawCloud(x, y, scale) {
+    ctx.save();
+    ctx.fillStyle = "rgba(255, 255, 255, 0.7)";
+    ctx.beginPath();
+    ctx.arc(x, y, 15 * scale, 0, Math.PI * 2);
+    ctx.arc(x + 12 * scale, y - 8 * scale, 12 * scale, 0, Math.PI * 2);
+    ctx.arc(x + 24 * scale, y, 14 * scale, 0, Math.PI * 2);
+    ctx.arc(x + 12 * scale, y + 4 * scale, 15 * scale, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.restore();
+}
+
+function drawBackground() {
+    let bgColor;
+    let dayOpacity = 1;
+    let nightOpacity = 0;
+
+    if (score < 10) {
+        bgColor = "#70c5ce";
+        dayOpacity = 1;
+        nightOpacity = 0;
+    } else if (score >= 10 && score < 25) {
+        const factor = (score - 10) / 15;
+        bgColor = lerpColor("#70c5ce", "#e67e22", factor);
+        dayOpacity = 1 - factor * 0.5;
+        nightOpacity = 0;
+    } else if (score >= 25 && score < 40) {
+        const factor = (score - 25) / 15;
+        bgColor = lerpColor("#e67e22", "#2c3e50", factor);
+        dayOpacity = (1 - factor) * 0.5;
+        nightOpacity = factor;
+    } else {
+        bgColor = "#2c3e50";
+        dayOpacity = 0;
+        nightOpacity = 1;
+    }
+
+    ctx.fillStyle = bgColor;
+    ctx.fillRect(0, 0, canvas.width, canvas.height);
+
+    if (nightOpacity > 0) {
+        ctx.save();
+        ctx.globalAlpha = nightOpacity;
+
+        ctx.fillStyle = "white";
+        for (const star of stars) {
+            ctx.beginPath();
+            ctx.arc(star.x, star.y, star.radius, 0, Math.PI * 2);
+            ctx.fill();
+        }
+
+        ctx.fillStyle = "#f1c40f";
+        ctx.beginPath();
+        ctx.arc(360, 90, 25, 0, Math.PI * 2);
+        ctx.fill();
+
+        ctx.fillStyle = bgColor;
+        ctx.beginPath();
+        ctx.arc(350, 85, 22, 0, Math.PI * 2);
+        ctx.fill();
+
+        ctx.restore();
+    }
+
+    if (dayOpacity > 0) {
+        ctx.save();
+        ctx.globalAlpha = dayOpacity;
+
+        ctx.fillStyle = score >= 15 ? "#f39c12" : "#f1c40f";
+        ctx.beginPath();
+        ctx.arc(80, 100, 30, 0, Math.PI * 2);
+        ctx.fill();
+
+        ctx.restore();
+    }
+
+    for (const cloud of clouds) {
+        drawCloud(cloud.x, cloud.y, cloud.scale);
+    }
+}
+
+// ========= PARTICLES (EFEK KEPAKAN) =========
+const particles = [];
+
+function createFlapParticles(x, y) {
+    const particleCount = 8;
+    for (let i = 0; i < particleCount; i++) {
+        particles.push({
+            x: x,
+            y: y,
+            radius: Math.random() * 3 + 2,
+            vx: (Math.random() - 0.5) * 3,
+            vy: Math.random() * 2 + 1,
+            alpha: 1,
+            color: "rgba(255, 255, 255, "
+        });
+    }
+}
+
+function updateParticles() {
+    for (let i = particles.length - 1; i >= 0; i--) {
+        const p = particles[i];
+        p.x += p.vx;
+        p.y += p.vy;
+        p.alpha -= 0.04;
+
+        if (p.alpha <= 0) {
+            particles.splice(i, 1);
+        }
+    }
+}
+
+function drawParticles() {
+    for (const p of particles) {
+        ctx.save();
+        ctx.fillStyle = p.color + p.alpha + ")";
+        ctx.beginPath();
+        ctx.arc(p.x, p.y, p.radius, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.restore();
+    }
+}
+
 // ========= SKINS =========
 let highScore = Number(localStorage.getItem("highScore")) || 0;
 
 const skinList = [
-    { name: "Classic", src: "assets/player.png",        unlockScore: 0 },
-    { name: "Kribo",       src: "assets/player_blue.png",   unlockScore: 0 },
-    { name: "Mullet",      src: "assets/player_red.png",    unlockScore: 0 },
+    { name: "Classic Yellow", src: "assets/player.png",        unlockScore: 0 },
+    { name: "Blue Sky",       src: "assets/player_blue.png",   unlockScore: 0 },
+    { name: "Red Chili",      src: "assets/player_red.png",    unlockScore: 0 },
     { name: "Tattoo Edition", src: "assets/player_tattoo.png", unlockScore: 0 },
     { name: "Admin Avatar",   src: "assets/admin_avatar.png",  unlockScore: 25 }
 ];
 
 let selectedSkinIndex = Number(localStorage.getItem("selectedSkinIndex")) || 0;
 
-// Validasi jika skin tersimpan masih terkunci, kembalikan ke default (0)
 if (highScore < skinList[selectedSkinIndex].unlockScore) {
     selectedSkinIndex = 0;
 }
@@ -64,10 +295,6 @@ milestoneSound.volume = 0.8;
 const pipes = [];
 const pipeWidth = 90;
 
-const minGap = 150;
-const maxGap = 220;
-const pipeSpeed = 3;
-
 let score = 0;
 let pipeTimer = 0;
 
@@ -92,23 +319,30 @@ const pauseBtn = {
 
 const playBtnUI = {
     x: GAME_WIDTH / 2 - 80,
-    y: 380,
+    y: 355,
     width: 160,
     height: 45
 };
 
 const prevSkinBtn = {
     x: GAME_WIDTH / 2 - 100,
-    y: 250,
+    y: 240,
     width: 40,
     height: 40
 };
 
 const nextSkinBtn = {
     x: GAME_WIDTH / 2 + 60,
-    y: 250,
+    y: 240,
     width: 40,
     height: 40
+};
+
+const resetBtnUI = {
+    x: GAME_WIDTH / 2 - 60,
+    y: 605,
+    width: 120,
+    height: 25
 };
 
 // ========= INPUT HANDLER =========
@@ -143,6 +377,9 @@ function flap() {
 
     if (gameState === STATE.PLAYING) {
         player.velocity = player.jump;
+        createFlapParticles(player.x + 15, player.y + player.height - 10);
+        incrementStat("jumps");
+
         jumpSound.currentTime = 0;
         jumpSound.play().catch(() => {});
     }
@@ -178,12 +415,24 @@ function handlePointerInput(clientX, clientY) {
             return;
         }
         if (isInside(x, y, playBtnUI)) {
-            // Cegah main jika skin yang disorot masih terkunci
             const currentSkin = skinList[selectedSkinIndex];
             if (highScore < currentSkin.unlockScore) return;
 
             resetGameVariables();
+            incrementStat("games");
             gameState = STATE.PLAYING;
+            return;
+        }
+        if (isInside(x, y, resetBtnUI)) {
+            if (confirm("Yakin ingin mereset semua skor dan statistik?")) {
+                localStorage.clear();
+                highScore = 0;
+                totalJumps = 0;
+                totalPipesCleared = 0;
+                totalGamesPlayed = 0;
+                selectedSkinIndex = 0;
+                alert("Skor dan statistik berhasil direset!");
+            }
             return;
         }
         return;
@@ -209,6 +458,7 @@ document.addEventListener("keydown", (e) => {
             const currentSkin = skinList[selectedSkinIndex];
             if (highScore >= currentSkin.unlockScore) {
                 resetGameVariables();
+                incrementStat("games");
                 gameState = STATE.PLAYING;
             }
         } else if (gameState !== STATE.PAUSED && gameState !== STATE.COUNTDOWN) {
@@ -284,7 +534,10 @@ function drawPlayer() {
 
 // ========= PIPE LOGIC =========
 function createPipe() {
-    const gap = Math.random() * (maxGap - minGap) + minGap;
+    const currentMinGap = Math.max(150, 220 - score * 3);
+    const currentMaxGap = Math.max(180, 260 - score * 3);
+
+    const gap = Math.random() * (currentMaxGap - currentMinGap) + currentMinGap;
     const topHeight = Math.random() * 260 + 60;
 
     pipes.push({
@@ -297,12 +550,32 @@ function createPipe() {
 }
 
 function updatePipes() {
+    const currentPipeSpeed = Math.min(4.5, 2.8 + score * 0.05);
+
     for (const pipe of pipes) {
-        pipe.x -= pipeSpeed;
+        pipe.x -= currentPipeSpeed;
 
         if (!pipe.scored && pipe.x + pipeWidth < player.x) {
             score++;
+            comboStreak++;
             pipe.scored = true;
+            incrementStat("pipes");
+
+            let comboLabel = `${comboStreak}x COMBO!`;
+            let comboColor = "#FFD700";
+
+            if (comboStreak >= 15) {
+                comboLabel = "GODLIKE! 🔥";
+                comboColor = "#FF4500";
+            } else if (comboStreak >= 10) {
+                comboLabel = "INSANE! ⚡";
+                comboColor = "#00FFFF";
+            } else if (comboStreak >= 5) {
+                comboLabel = "GREAT! ✨";
+                comboColor = "#00FF7F";
+            }
+
+            createComboText(player.x + player.width / 2, player.y - 15, comboLabel, comboColor);
 
             pointSound.currentTime = 0;
             pointSound.play().catch(() => {});
@@ -422,15 +695,13 @@ function drawMenu() {
     const currentSkin = skinList[selectedSkinIndex];
     const isUnlocked = highScore >= currentSkin.unlockScore;
 
-    ctx.fillStyle = "#70c5ce";
-    ctx.fillRect(0, 0, canvas.width, canvas.height);
+    drawBackground();
 
     ctx.fillStyle = "white";
     ctx.textAlign = "center";
     ctx.font = "bold 50px Arial";
-    ctx.fillText("FLAPPY ME", canvas.width / 2, 140);
+    ctx.fillText("FLAPPY ME", canvas.width / 2, 125);
 
-    // Tampilkan Gambar Skin (Bila locked, beri filter gelap)
     ctx.save();
     if (!isUnlocked) {
         ctx.filter = "brightness(0%) opacity(70%)";
@@ -438,37 +709,33 @@ function drawMenu() {
     ctx.drawImage(
         playerImages[selectedSkinIndex],
         canvas.width / 2 - 40,
-        230,
+        205,
         80,
         80
     );
     ctx.restore();
 
-    // Tampilkan Nama / Status Terkunci
     ctx.font = "18px Arial";
     if (isUnlocked) {
         ctx.fillStyle = "white";
-        ctx.fillText(currentSkin.name, canvas.width / 2, 330);
+        ctx.fillText(currentSkin.name, canvas.width / 2, 310);
     } else {
         ctx.fillStyle = "#FFD700";
-        ctx.fillText("🔒 Locked (" + currentSkin.unlockScore + " Pts)", canvas.width / 2, 330);
+        ctx.fillText("🔒 Locked (" + currentSkin.unlockScore + " Pts)", canvas.width / 2, 310);
     }
 
-    // Tombol Panah Kiri
     ctx.fillStyle = "rgba(0,0,0,0.3)";
     ctx.fillRect(prevSkinBtn.x, prevSkinBtn.y, prevSkinBtn.width, prevSkinBtn.height);
     ctx.fillStyle = "white";
     ctx.font = "bold 24px Arial";
     ctx.fillText("◀", prevSkinBtn.x + 20, prevSkinBtn.y + 28);
 
-    // Tombol Panah Kanan
     ctx.fillStyle = "rgba(0,0,0,0.3)";
     ctx.fillRect(nextSkinBtn.x, nextSkinBtn.y, nextSkinBtn.width, nextSkinBtn.height);
     ctx.fillStyle = "white";
     ctx.font = "bold 24px Arial";
     ctx.fillText("▶", nextSkinBtn.x + 20, nextSkinBtn.y + 28);
 
-    // Tombol PLAY (Berubah kelabu jika skin terkunci)
     ctx.fillStyle = isUnlocked ? "#4CAF50" : "#7f8c8d";
     ctx.fillRect(playBtnUI.x, playBtnUI.y, playBtnUI.width, playBtnUI.height);
     ctx.fillStyle = "white";
@@ -476,10 +743,31 @@ function drawMenu() {
     ctx.fillText(isUnlocked ? "▶ PLAY" : "LOCKED", canvas.width / 2, playBtnUI.y + 32);
 
     ctx.font = "20px Arial";
-    ctx.fillText("BEST : " + highScore, canvas.width / 2, 470);
+    ctx.fillText("BEST : " + highScore, canvas.width / 2, 430);
 
-    ctx.font = "16px Arial";
-    ctx.fillText("Version 1.7", canvas.width / 2, 650);
+    // STATISTIK PEMAIN
+    ctx.fillStyle = "rgba(0, 0, 0, 0.4)";
+    ctx.fillRect(30, 465, GAME_WIDTH - 60, 125);
+
+    ctx.fillStyle = "#FFD700";
+    ctx.font = "bold 17px Arial";
+    ctx.fillText("📊 PLAYER STATS", canvas.width / 2, 492);
+
+    ctx.fillStyle = "white";
+    ctx.font = "14px Arial";
+    ctx.fillText(`Games Played  : ${totalGamesPlayed}`, canvas.width / 2, 517);
+    ctx.fillText(`Pipes Cleared : ${totalPipesCleared}`, canvas.width / 2, 540);
+    ctx.fillText(`Total Flaps   : ${totalJumps}`, canvas.width / 2, 563);
+
+    // TOMBOL RESET STATS
+    ctx.fillStyle = "rgba(231, 76, 60, 0.85)";
+    ctx.fillRect(resetBtnUI.x, resetBtnUI.y, resetBtnUI.width, resetBtnUI.height);
+    ctx.fillStyle = "white";
+    ctx.font = "bold 12px Arial";
+    ctx.fillText("🗑️ Reset Stats", canvas.width / 2, resetBtnUI.y + 17);
+
+    ctx.font = "13px Arial";
+    ctx.fillText("Version 2.3", canvas.width / 2, 655);
 }
 
 function drawScore() {
@@ -510,12 +798,15 @@ function drawGameOver() {
 function draw() {
     ctx.clearRect(0, 0, canvas.width, canvas.height);
 
+    drawBackground();
     drawPipes();
 
     ctx.fillStyle = "#86d35d";
     ctx.fillRect(0, canvas.height - 80, canvas.width, 80);
 
+    drawParticles();
     drawPlayer();
+    drawComboTexts();
     drawScore();
     drawPauseButton();
 }
@@ -529,6 +820,9 @@ function resetGameVariables() {
     player.rotation = 0;
 
     pipes.length = 0;
+    particles.length = 0;
+    comboTexts.length = 0;
+    comboStreak = 0;
     score = 0;
     pipeTimer = 0;
 }
@@ -541,10 +835,14 @@ function goToMenu() {
 // ========= MAIN LOOP =========
 function gameLoop() {
     if (gameState === STATE.MENU) {
+        updateClouds();
         drawMenu();
     } else if (gameState === STATE.PLAYING) {
+        updateClouds();
         updatePlayer();
         updatePipes();
+        updateParticles();
+        updateComboTexts();
         checkCollision();
 
         pipeTimer++;
